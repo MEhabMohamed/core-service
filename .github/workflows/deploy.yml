@@ -36,24 +36,6 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - name: Debug OIDC sub claim
-        run: |
-          RESP=$(curl -sH "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com")
-          TOKEN=$(echo $RESP | python3 -c "import sys,json; print(json.load(sys.stdin)['value'])")
-          PAYLOAD=$(echo $TOKEN | cut -d'.' -f2)
-          # Add padding
-          python3 -c "
-          import base64, json
-          p = '${PAYLOAD}'
-          p += '=' * (4 - len(p) % 4)
-          claims = json.loads(base64.b64decode(p))
-          print('sub:', claims.get('sub'))
-          print('aud:', claims.get('aud'))
-          print('iss:', claims.get('iss'))
-          print('repository:', claims.get('repository'))
-          "
-
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -74,11 +56,40 @@ jobs:
           docker build -t $IMG -t $REG/${{ env.ECR_REPO }}:latest .
           docker push $REG/${{ env.ECR_REPO }} --all-tags
 
+      - name: Update core-migrate task definition
+        run: |
+          REG=${{ steps.ecr.outputs.registry }}
+          IMG=$REG/${{ env.ECR_REPO }}:${{ github.sha }}
+
+          # Get current task definition and swap the image
+          TASK_DEF=$(aws ecs describe-task-definition \
+            --task-definition core-migrate \
+            --query 'taskDefinition' --output json)
+
+          NEW_TASK_DEF=$(echo $TASK_DEF | python3 -c "
+          import sys, json
+          td = json.load(sys.stdin)
+          for c in td['containerDefinitions']:
+              if c['name'] == 'Main':
+                  c['image'] = '$IMG'
+          # Remove fields that can't be passed to register-task-definition
+          for key in ['taskDefinitionArn','revision','status','requiresAttributes',
+                      'compatibilities','registeredAt','registeredBy']:
+              td.pop(key, None)
+          print(json.dumps(td))
+          ")
+
+          NEW_ARN=$(aws ecs register-task-definition \
+            --cli-input-json "$NEW_TASK_DEF" \
+            --query 'taskDefinition.taskDefinitionArn' --output text)
+
+          echo "MIGRATE_TASKDEF_ARN=$NEW_ARN" >> $GITHUB_ENV
+
       - name: Migrate
         run: |
           ARN=$(aws ecs run-task \
             --cluster quickbite \
-            --task-definition core-migrate \
+            --task-definition ${{ env.MIGRATE_TASKDEF_ARN }} \
             --launch-type FARGATE \
             --network-configuration "awsvpcConfiguration={subnets=[subnet-0d0d1a5219de0954c,subnet-03ed4872b52b03b06],securityGroups=[sg-0c55489c7c6f50e3c],assignPublicIp=DISABLED}" \
             --overrides '{"containerOverrides":[{"name":"Main","command":["sh","-c","npm run migrate:prod"]}]}' \
