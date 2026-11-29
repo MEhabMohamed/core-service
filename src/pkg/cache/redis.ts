@@ -16,7 +16,8 @@ export class RedisCacheProvider implements ICacheProvider {
             port: config.port,
             password: config.password,
             lazyConnect: true,
-            maxRetriesPerRequest: 3
+            maxRetriesPerRequest: 3,
+            tls: {}
         })
 
         this.client.on("error", (err) => {

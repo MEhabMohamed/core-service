@@ -9,6 +9,7 @@ const config: Knex.Config = {
         user: env.db.user,
         password: env.db.password,
         database: env.db.name,
+        ssl: env.nodeEnv === "production" ? { rejectUnauthorized: false } : false
     },
     pool: {
         max: env.db.poolMax

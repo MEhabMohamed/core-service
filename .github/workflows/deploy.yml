@@ -16,8 +16,8 @@ env:
   WORKER_SERVICE: core-worker
   MIGRATE_TASKDEF: core-migrate
   MIGRATE_CMD: "npm run migrate:prod"
-  SUBNETS: "subnet-0fdefa7a7aa6fa530,subnet-0f3627200b9594d59"
-  ECS_SG: sg-037cca9b47845b4a7
+  SUBNETS: "subnet-0d0d1a5219de0954c,subnet-03ed4872b52b03b06"
+  ECS_SG: sg-0c55489c7c6f50e3c
 
 jobs:
   test:
@@ -42,7 +42,7 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::909077322399:role/github_deploy
+          role-to-assume: arn:aws:iam::075010893535:role/github_deploy
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Login to ECR
@@ -59,17 +59,17 @@ jobs:
       - name: Migrate
         run: |
           ARN=$(aws ecs run-task \
-            --cluster quickbite-1 \
+            --cluster quickbite \
             --task-definition ${{ env.MIGRATE_TASKDEF }} \
             --launch-type FARGATE \
             --network-configuration "awsvpcConfiguration={subnets=[${{ env.SUBNETS }}],securityGroups=[${{ env.ECS_SG }}],assignPublicIp=DISABLED}" \
             --overrides '{"containerOverrides":[{"name":"app","command":["sh","-c","'"${{ env.MIGRATE_CMD }}"'"]}]}' \
             --query 'tasks[0].taskArn' --output text)
-          aws ecs wait tasks-stopped --cluster quickbite-1 --tasks $ARN
-          CODE=$(aws ecs describe-tasks --cluster quickbite-1 --tasks $ARN --query 'tasks[0].containers[0].exitCode' --output text)
+          aws ecs wait tasks-stopped --cluster quickbite --tasks $ARN
+          CODE=$(aws ecs describe-tasks --cluster quickbite --tasks $ARN --query 'tasks[0].containers[0].exitCode' --output text)
           test "$CODE" = "0"
 
       - name: Deploy
         run: |
-          aws ecs update-service --cluster quickbite-1 --service ${{ env.ECS_SERVICE }} --force-new-deployment
-          aws ecs update-service --cluster quickbite-1 --service ${{ env.WORKER_SERVICE }} --force-new-deployment
+          aws ecs update-service --cluster quickbite --service ${{ env.ECS_SERVICE }} --force-new-deployment
+          aws ecs update-service --cluster quickbite --service ${{ env.WORKER_SERVICE }} --force-new-deployment
