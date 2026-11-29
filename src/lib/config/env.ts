@@ -25,6 +25,7 @@ const schema = z.object({
     REDIS_HOST: z.string().default("localhost"),
     REDIS_PORT: z.string().default("6379"),
     REDIS_PASSWORD: z.string().default(""),
+    REDIS_TLS: z.string().default("true"),
     EMAIL_USER: z.string(),
     EMAIL_PASS: z.string(),
     EMAIL_HOST: z.string().default("smtp.gmail.com"),
@@ -68,7 +69,8 @@ export const env = {
     redis: {
         host: parsed.REDIS_HOST,
         port: Number(parsed.REDIS_PORT),
-        password: parsed.REDIS_PASSWORD
+        password: parsed.REDIS_PASSWORD,
+        tls: parsed.REDIS_TLS !== "false"
     },
     email: {
         user: parsed.EMAIL_USER,

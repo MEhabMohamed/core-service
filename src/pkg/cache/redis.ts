@@ -5,6 +5,7 @@ export interface RedisConfig {
     host: string;
     port: number;
     password?: string;
+    tls?: boolean;
 }
 
 export class RedisCacheProvider implements ICacheProvider {
@@ -17,7 +18,7 @@ export class RedisCacheProvider implements ICacheProvider {
             password: config.password,
             lazyConnect: true,
             maxRetriesPerRequest: 3,
-            tls: {}
+            ...(config.tls ? { tls: {} } : {})
         })
 
         this.client.on("error", (err) => {
