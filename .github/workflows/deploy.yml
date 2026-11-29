@@ -36,14 +36,26 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
+      - name: Debug OIDC sub claim
+        run: |
+          RESP=$(curl -sH "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com")
+          TOKEN=$(echo $RESP | python3 -c "import sys,json; print(json.load(sys.stdin)['value'])")
+          PAYLOAD=$(echo $TOKEN | cut -d'.' -f2)
+          # Add padding
+          python3 -c "
+          import base64, json
+          p = '${PAYLOAD}'
+          p += '=' * (4 - len(p) % 4)
+          claims = json.loads(base64.b64decode(p))
+          print('sub:', claims.get('sub'))
+          print('aud:', claims.get('aud'))
+          print('iss:', claims.get('iss'))
+          print('repository:', claims.get('repository'))
+          "
+
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Debug OIDC token
-        run: |
-          TOKEN=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com")
-          echo $TOKEN | python3 -c "import sys,json,base64; t=json.load(sys.stdin)['value'].split('.')[1]; print(json.loads(base64.b64decode(t+'==')))"
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
